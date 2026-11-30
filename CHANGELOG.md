@@ -8,6 +8,8 @@ are called out explicitly.
 
 ## [Unreleased]
 
+## [0.15.1] - 2026-11-30
+
 ### Added
 - **A full installer for three bare servers (ADR-075).** The script is
   `install-veloxsearch-full.sh`, a release asset covered by `SHA256SUMS`.
