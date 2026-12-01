@@ -8,6 +8,13 @@ are called out explicitly.
 
 ## [Unreleased]
 
+## [0.16.0] - 2026-12-01
+
+### Added
+- **`install.sh` is a release asset.** The velox CLI installer now ships with
+  every release, listed in `SHA256SUMS`, so `get.veloxsearch.ai/install.sh`
+  redirects to the release it installs instead of a separately deployed file.
+
 ### Fixed
 - **Integration dashboards fail with "Could not locate that
   index-pattern-field".** The integration installers (1.x and Spec 2.0
