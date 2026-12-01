@@ -40,14 +40,14 @@ servidores en HA, o un servidor con agentes opcionales), instala Longhorn y
 VeloxSearch, y al final muestra la URL.
 
 ```bash
-curl -fsSLO https://github.com/tornis-tecnologia/veloxsearch-oss/releases/latest/download/install-veloxsearch-full.sh
-sudo bash install-veloxsearch-full.sh install --peers 10.0.0.12,10.0.0.13   # one server: install --expect-nodes 1
+curl -fsSLO https://get.veloxsearch.ai/install.sh
+sudo bash install.sh install --peers 10.0.0.12,10.0.0.13   # one server: install --expect-nodes 1
 ```
 
 **Kubernetes existente**: aplica el manifiesto de la release.
 
 ```bash
-kubectl apply -f https://github.com/tornis-tecnologia/veloxsearch-oss/releases/latest/download/install.yaml
+kubectl apply -f https://get.veloxsearch.ai/install.yml
 ```
 
 Después abre `http://<ip-del-nodo>:30080` (o `kubectl -n veloxsearch-system
