@@ -1662,6 +1662,47 @@ mod server {
         Ok(StatusCode::OK)
     }
 
+    /// Rolling restart of every node and of Dashboards, on demand. The
+    /// operator does the restart (one pod at a time, quorum kept); this only
+    /// asks for it — see `k8s::restart_cluster`.
+    ///
+    /// Refused (400) while the deployment's edits are locked — creating,
+    /// upgrading, or already restarting (ADR-050): a second stamp mid-wave
+    /// would only restart pods the wave just brought back. Health is NOT a
+    /// gate: a yellow or red deployment is exactly when someone reaches for a
+    /// restart, and the operator itself never takes the cluster-manager
+    /// quorum down. The UI says what a restart costs before it asks.
+    async fn restart_cluster(
+        scope: Scope,
+        Json(req): Json<NameReq>,
+    ) -> Result<StatusCode, ApiError> {
+        let dep = scope.require(&req.name).await?;
+        let status = crate::k8s::get_deployment(&dep)
+            .await
+            .map_err(ApiError::internal)?
+            .ok_or_else(|| ApiError::bad_request("the deployment no longer exists"))?;
+        if status.upgrade.in_flight() {
+            return Err(ApiError::bad_request(
+                "an upgrade is in progress — restart once it has finished",
+            ));
+        }
+        if status.activity.locks_edits {
+            return Err(ApiError::bad_request(format!(
+                "the deployment is {} — restart once it has settled",
+                status.activity.kind
+            )));
+        }
+        match crate::k8s::restart_cluster(&dep)
+            .await
+            .map_err(ApiError::internal)?
+        {
+            crate::k8s::RestartOutcome::Requested => Ok(StatusCode::OK),
+            crate::k8s::RestartOutcome::TooSoon(secs) => Err(ApiError::bad_request(format!(
+                "a restart was requested moments ago — try again in {secs}s"
+            ))),
+        }
+    }
+
     /// Creates whose request is still being handled, keyed by
     /// [`create_key`]. See [`claim_create`].
     static CREATES_IN_FLIGHT: std::sync::Mutex<std::collections::BTreeSet<String>> =
@@ -3568,6 +3609,7 @@ mod server {
         RoutePolicy { path: "/list_deployments", policy: TenantScoped, note: "namespace + owner-label filtered (k8s::list_clusters)." },
         RoutePolicy { path: "/get_deployment", policy: TenantScoped, note: "unowned answers null, identically to nonexistent." },
         RoutePolicy { path: "/delete_cluster", policy: TenantScoped, note: "resolve-before-mutate; unowned/unknown → 404." },
+        RoutePolicy { path: "/restart_cluster", policy: TenantScoped, note: "stamps a rolling restart on an existing CR; resolve-before-mutate, unowned/unknown → 404." },
         RoutePolicy { path: "/create_cluster", policy: TenantScoped, note: "claims a name INTO the caller's namespace with the caller's owner label." },
         RoutePolicy { path: "/save_cluster", policy: TenantScoped, note: "edits an existing CR — must resolve first, or a save is a cross-tenant create." },
         RoutePolicy { path: "/retry_provisioning", policy: TenantScoped, note: "re-runs the deferred profile + monitors on an existing CR (ADR-052) — writes into a deployment, so it resolves first." },
@@ -3673,6 +3715,7 @@ mod server {
             .route(p("/cluster_capacity"), get(cluster_capacity))
             .route(p("/get_deployment"), post(get_deployment))
             .route(p("/delete_cluster"), post(delete_cluster))
+            .route(p("/restart_cluster"), post(restart_cluster))
             .route(p("/create_cluster"), post(create_cluster))
             .route(p("/save_cluster"), post(save_cluster))
             .route(p("/retry_provisioning"), post(retry_provisioning))

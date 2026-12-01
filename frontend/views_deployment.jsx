@@ -668,7 +668,7 @@ function NextUiPanel({ d, lang, onToast, locked }) {
   );
 }
 
-function ConfigTab({ d, lang, onSave, onToast, locked, onDeleteRequest }) {
+function ConfigTab({ d, lang, onSave, onToast, locked, onDeleteRequest, onRestartRequest }) {
   const t = STR[lang];
   const preset = sizeMeta(d.size);
   const [size, setSize] = useState(["small", "medium", "large"].includes(d.size) ? d.size : "small");
@@ -778,6 +778,13 @@ function ConfigTab({ d, lang, onSave, onToast, locked, onDeleteRequest }) {
 
       <FormSection title={t.cfg_h_ui} desc={t.cfg_d_ui} testid="cfg-ui">
         <NextUiPanel d={d} lang={lang} onToast={onToast} locked={locked} />
+      </FormSection>
+
+      {/* Locked while the deployment is busy: a restart mid-wave would only
+          restart the pods the wave just brought back. The lock says why. */}
+      <FormSection title={t.cfg_h_ops} desc={t.cfg_d_ops} testid="cfg-ops">
+        <Btn variant="outline" icon="restart" data-testid="restart-deployment" disabled={!!locked} onClick={onRestartRequest}>{t.restart_dep}</Btn>
+        {locked && <p className="hint" style={{ marginTop: 8 }}>{locked}</p>}
       </FormSection>
 
       {/* Never locked, by decision (ADR-050 invariant 4): a provision that
@@ -1492,8 +1499,24 @@ function ActivityTab({ d, lang, onToast }) {
 function DeploymentView({ d, lang, hostNodes = [], tab, sub, integration, policy, onTab, onToggleStack, onSaveEdit, onResetPass, onToast, onDelete, openUpgrade }) {
   const t = STR[lang];
   const [confirm, setConfirm] = useState(false);
+  const [restartOpen, setRestartOpen] = useState(false);
+  const [restarting, setRestarting] = useState(false);
   // Computed once from the server's verdict (ADR-050 invariant 3).
   const locked = lockReason(d, t);
+  // The stamp goes on the CR and the operator does the rest; the header badge
+  // and the Activity tab show the wave from the next SSE tick.
+  const restart = async () => {
+    setRestartOpen(false);
+    setRestarting(true);
+    try {
+      await API.restartCluster(d.id);
+      onToast(t.restart_started);
+    } catch (e) {
+      onToast(fmt(t.restart_fail, e.message || String(e)), false);
+    } finally {
+      setRestarting(false);
+    }
+  };
   const act = d.activity || { kind: "idle" };
   const busy = act.kind !== "idle";
   const tabs = [
@@ -1539,6 +1562,8 @@ function DeploymentView({ d, lang, hostNodes = [], tab, sub, integration, policy
           <Menu label={t.more_actions} testid="dep-menu" items={[
             { label: t.tab_config, icon: "sliders", onClick: () => onTab("config") },
             { label: t.tab_snapshot, icon: "db", onClick: () => onTab("backup") },
+            { label: t.restart_dep, icon: "restart", testid: "menu-restart", disabled: !!locked || restarting,
+              title: locked || undefined, onClick: () => setRestartOpen(true) },
             { sep: true },
             { label: t.delete_dep, icon: "trash", danger: true, testid: "menu-delete", onClick: () => setConfirm(true) },
           ]} />
@@ -1558,8 +1583,21 @@ function DeploymentView({ d, lang, hostNodes = [], tab, sub, integration, policy
         initialPolicy={policy || null} />}
       {tab === "backup" && <SnapshotTab d={d} lang={lang} onToast={onToast} locked={locked} />}
       {tab === "access" && <AccessTab d={d} lang={lang} onReset={onResetPass} onToast={onToast} locked={locked} />}
-      {tab === "config" && <ConfigTab d={d} lang={lang} onSave={onSaveEdit} onToast={onToast} locked={locked} onDeleteRequest={() => setConfirm(true)} />}
+      {tab === "config" && <ConfigTab d={d} lang={lang} onSave={onSaveEdit} onToast={onToast} locked={locked} onDeleteRequest={() => setConfirm(true)}
+        onRestartRequest={() => setRestartOpen(true)} />}
       {tab === "activity" && <ActivityTab d={d} lang={lang} onToast={onToast} />}
+
+      {/* State the blast radius before acting: a single node means downtime. */}
+      <Confirm open={restartOpen} title={t.restart_dep} body={t.restart_confirm_p}
+        confirmLabel={t.restart_yes} cancelLabel={t.cancel} icon="restart" variant="primary"
+        confirmTestid="restart-confirm" cancelTestid="restart-cancel"
+        onCancel={() => setRestartOpen(false)} onConfirm={restart}>
+        {(d.node_count || 0) <= 1 && (
+          <p className="hint" style={{ margin: "0 0 10px", color: "var(--warn-text)" }} data-testid="restart-single-node">
+            {t.restart_single_node}
+          </p>
+        )}
+      </Confirm>
 
       {/* Type-to-confirm: naming the target is what separates "yes, this one"
           from "yes, whatever was open". The dialog also says what the person
