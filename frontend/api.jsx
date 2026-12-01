@@ -76,6 +76,9 @@ const API = {
   sizingPresets: () => call("sizing_presets", null, "GET"), // -> [SizingProfile]
   customSizing: (memory, disk) => call("custom_sizing", { memory, disk }), // -> SizingProfile
   deleteCluster: (name) => call("delete_cluster", { name }),
+  // Rolling restart of the nodes and Dashboards, done by the operator one pod
+  // at a time. 400 while the deployment is busy (creating/upgrading/restarting).
+  restartCluster: (name) => call("restart_cluster", { name }),
   nodeStats: (name) => call("node_stats", { name }), // -> ClusterMetrics (empty until green)
   // Cluster-health time-series (#9). window_minutes/buckets optional; the
   // backend defaults to a 60-min look-back at 60 buckets. -> MetricSeries

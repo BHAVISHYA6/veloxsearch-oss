@@ -18,6 +18,24 @@ are called out explicitly.
   `velox` CLI is downloaded directly (`velox-linux-amd64` + `SHA256SUMS`,
   INSTALLER.md).
 
+### Fixed
+- **A deployment can be restarted from the console.** There was no way to
+  restart the nodes or Dashboards without changing configuration. *Restart
+  deployment* is in the deployment menu and in a new *Operations* section of
+  the Config tab, and `POST /api/restart_cluster` does the same.
+  - The restart stamps `veloxsearch.ai/restarted-at` on the node pool and on
+    Dashboards. The operator then rolls the pods one at a time, keeps the
+    cluster-manager quorum, and waits for each pod to be ready, the same path
+    as a configuration change.
+  - The Activity tab shows the progress as *restarting*.
+  - It is refused while the deployment is creating, upgrading or already
+    restarting, and for two minutes after the last restart was requested,
+    so a double click does not start a second wave.
+  - A later save carries the stamp, so it does not restart the deployment
+    again.
+  - Stopping and starting a deployment is not part of this change: operator
+    3.0 has no pause, so it needs its own design.
+
 ## [0.16.0] - 2026-12-01
 
 ### Added

@@ -1196,6 +1196,13 @@ pub async fn create_cluster(
     labels.insert(LABEL_SIZE.to_string(), size.to_string());
     labels.insert(LABEL_PURPOSE.to_string(), purpose.to_string());
 
+    let mut spec = cluster_spec(
+        name,
+        general,
+        dashboards_spec(&dash_version, dashboards_replicas),
+        node_pool(replicas, &disk, &mem, s.cpu_req, s.cpu_lim, longhorn_sc),
+    );
+    carry_restart_stamps(&mut spec, existing.as_ref().map(|o| &o.data));
     let manifest = serde_json::json!({
         "apiVersion": "opensearch.org/v1",
         "kind": "OpenSearchCluster",
@@ -1205,12 +1212,7 @@ pub async fn create_cluster(
             "labels": labels,
             "annotations": annotations
         },
-        "spec": cluster_spec(
-            name,
-            general,
-            dashboards_spec(&dash_version, dashboards_replicas),
-            node_pool(replicas, &disk, &mem, s.cpu_req, s.cpu_lim, longhorn_sc),
-        )
+        "spec": spec
     });
     os_api(&client, dep)
         .patch(name, &pp, &Patch::Apply(&manifest))
@@ -2130,6 +2132,164 @@ pub async fn delete_cluster(dep: &Deployment) -> Result<()> {
         Err(e) => tracing::warn!("mesh could not forget deployment {}: {e:#}", dep.name()),
     }
     Ok(())
+}
+
+// ───────────── restart on demand ───────────────────────────────────────────
+//
+// A deployment restart is a STAMP, not a pod delete. The stamp lands in the
+// node pool's and Dashboards' `annotations`, which the operator copies into
+// the pod templates (opensearch-k8s-operator 3.0 builders: `node.Annotations`
+// into the StatefulSet template, `Dashboards.Annotations` into the
+// Deployment's). A new template revision is exactly what a config change
+// produces, so the operator's own RollingRestart reconciler takes it from
+// there: one pod at a time, never below the cluster-manager quorum, waiting
+// for each pod to be ready before the next. The same activity ladder the UI
+// already shows for a config-driven restart (`restarting`) reports it, and
+// the #96 wedge watch guards it. Deleting pods ourselves would bypass all of
+// that.
+
+/// Where the restart stamp lives, on `spec.nodePools[*].annotations` and on
+/// `spec.dashboards.annotations`. An RFC 3339 instant: a new value is a new pod
+/// template, and the value says when the last restart was asked for.
+const RESTART_ANNOTATION: &str = "veloxsearch.ai/restarted-at";
+
+/// The merge patch that asks for a rolling restart: every node pool and
+/// Dashboards get `stamp`. `nodePools` is an atomic list in the CRD, so a
+/// merge patch replaces it whole — the pools are copied from the CR as read
+/// and only the annotation changes. `resourceVersion` makes it a
+/// compare-and-swap: a save that lands between our read and this write turns
+/// it into a 409 rather than writing back pools that are no longer current.
+/// Pure, so the shape is tested without a cluster.
+fn restart_patch(
+    data: &serde_json::Value,
+    resource_version: &str,
+    stamp: &str,
+) -> Result<serde_json::Value> {
+    let pools = data
+        .pointer("/spec/nodePools")
+        .and_then(|p| p.as_array())
+        .filter(|p| !p.is_empty())
+        .context("the deployment has no node pool to restart")?;
+    let pools: Vec<serde_json::Value> = pools
+        .iter()
+        .map(|pool| {
+            let mut pool = pool.clone();
+            if !pool.get("annotations").is_some_and(|a| a.is_object()) {
+                pool["annotations"] = serde_json::json!({});
+            }
+            pool["annotations"][RESTART_ANNOTATION] = serde_json::json!(stamp);
+            pool
+        })
+        .collect();
+    Ok(serde_json::json!({
+        "metadata": { "resourceVersion": resource_version },
+        "spec": {
+            "nodePools": pools,
+            "dashboards": { "annotations": { RESTART_ANNOTATION: stamp } },
+        }
+    }))
+}
+
+/// Carry the last restart stamp through a save. `create_cluster` is also the
+/// save path and server-side applies its manifest whole, so a stamp it does
+/// not re-state is pruned — and pruning it is a new pod template, i.e. a
+/// second rolling restart nobody asked for on the next unrelated save. The
+/// same trap ADR-062's carried annotations avoid. Pure over the CR as read.
+fn carry_restart_stamps(spec: &mut serde_json::Value, existing: Option<&serde_json::Value>) {
+    let read = |ptr: &str| {
+        existing
+            .and_then(|d| d.pointer(ptr))
+            .and_then(|v| v.as_str())
+            .map(str::to_string)
+    };
+    let key = RESTART_ANNOTATION.replace('/', "~1");
+    if let Some(stamp) = read(&format!("/spec/nodePools/0/annotations/{key}")) {
+        if let Some(pool) = spec
+            .get_mut("nodePools")
+            .and_then(|p| p.as_array_mut())
+            .and_then(|p| p.first_mut())
+        {
+            pool["annotations"] = serde_json::json!({ RESTART_ANNOTATION: stamp });
+        }
+    }
+    if let Some(stamp) = read(&format!("/spec/dashboards/annotations/{key}")) {
+        if let Some(dash) = spec.get_mut("dashboards").filter(|d| d.is_object()) {
+            dash["annotations"] = serde_json::json!({ RESTART_ANNOTATION: stamp });
+        }
+    }
+}
+
+/// A restart stamped less than this long ago refuses another. Between the
+/// stamp and the operator rendering the new StatefulSet revision the activity
+/// ladder still reads `idle` (found live: two clicks a few seconds apart both
+/// passed the lock), so the lock alone would let a double click start a
+/// second wave. Two minutes is well past the operator's reaction time and far
+/// below how often anyone restarts on purpose.
+const RESTART_DEBOUNCE_SECS: i64 = 120;
+
+/// Seconds to wait before another restart may be asked for, given the stamp
+/// the CR already carries; `None` when it may go now. An unreadable stamp
+/// (hand-edited) never blocks. Pure, so the window is tested without a cluster.
+fn restart_wait_secs(
+    data: &serde_json::Value,
+    now: k8s_openapi::chrono::DateTime<k8s_openapi::chrono::Utc>,
+) -> Option<i64> {
+    let key = RESTART_ANNOTATION.replace('/', "~1");
+    let last = data
+        .pointer(&format!("/spec/nodePools/0/annotations/{key}"))
+        .and_then(|v| v.as_str())
+        .and_then(|s| k8s_openapi::chrono::DateTime::parse_from_rfc3339(s).ok())?;
+    let age = (now - last.with_timezone(&k8s_openapi::chrono::Utc)).num_seconds();
+    (age < RESTART_DEBOUNCE_SECS).then(|| RESTART_DEBOUNCE_SECS - age.max(0))
+}
+
+/// What a restart request came to.
+#[derive(Debug, PartialEq, Eq)]
+pub enum RestartOutcome {
+    /// The stamp is on the CR; the operator takes it from here.
+    Requested,
+    /// A restart was asked for moments ago: retry after this many seconds.
+    TooSoon(i64),
+}
+
+/// Ask the operator for a rolling restart of every node and of Dashboards.
+/// Returns once the stamp is on the CR; progress is the activity ladder's
+/// (`restarting`). Whether the deployment may restart now is the caller's
+/// question (the API refuses while edits are locked); this refuses only a
+/// repeat inside [`RESTART_DEBOUNCE_SECS`], which the lock cannot see yet.
+pub async fn restart_cluster(dep: &Deployment) -> Result<RestartOutcome> {
+    const ATTEMPTS: u32 = 5;
+    let client = client().await?;
+    ensure_namespace_exists(&client, dep.namespace()).await?;
+    let api = os_api(&client, dep);
+    let stamp = k8s_openapi::chrono::Utc::now()
+        .to_rfc3339_opts(k8s_openapi::chrono::SecondsFormat::Secs, true);
+    for attempt in 1..=ATTEMPTS {
+        let obj = api
+            .get(dep.name())
+            .await
+            .context("fetching the deployment to restart")?;
+        if let Some(wait) = restart_wait_secs(&obj.data, k8s_openapi::chrono::Utc::now()) {
+            return Ok(RestartOutcome::TooSoon(wait));
+        }
+        let rv = obj.metadata.resource_version.clone().unwrap_or_default();
+        let patch = restart_patch(&obj.data, &rv, &stamp)?;
+        match api
+            .patch(dep.name(), &PatchParams::default(), &Patch::Merge(&patch))
+            .await
+        {
+            Ok(_) => {
+                tracing::info!("restart requested for {} ({stamp})", dep.name());
+                return Ok(RestartOutcome::Requested);
+            }
+            // A save raced us: re-read and stamp the pools as they are now.
+            Err(kube::Error::Api(e)) if e.code == 409 && attempt < ATTEMPTS => {
+                tokio::time::sleep(std::time::Duration::from_millis(50 * u64::from(attempt))).await;
+            }
+            Err(e) => return Err(e).context("stamping the restart on the deployment"),
+        }
+    }
+    bail!("the deployment kept changing while the restart was being requested; try again")
 }
 
 /// The deployment's Mesh settings (ADR-072 §5, amendment 2): the named
@@ -10101,6 +10261,119 @@ mod tests {
             512,
             "operator default when unparseable"
         );
+    }
+
+    /// A CR as the API server returns it after a save: one pool, Dashboards
+    /// running, optionally already carrying a restart stamp.
+    fn cr_restart(stamp: Option<&str>) -> serde_json::Value {
+        let mut cr = serde_json::json!({ "spec": {
+            "nodePools": [ node_pool(3, "30Gi", "4Gi", "500m", "2", true) ],
+            "dashboards": dashboards_spec("2.19.1", 1),
+        }});
+        if let Some(s) = stamp {
+            cr["spec"]["nodePools"][0]["annotations"] =
+                serde_json::json!({ RESTART_ANNOTATION: s });
+            cr["spec"]["dashboards"]["annotations"] = serde_json::json!({ RESTART_ANNOTATION: s });
+        }
+        cr
+    }
+
+    #[test]
+    fn restart_stamps_every_pool_and_dashboards_and_nothing_else() {
+        let cr = cr_restart(None);
+        let p = restart_patch(&cr, "42", "2026-11-30T12:00:00Z").unwrap();
+        // Compare-and-swap: the write is refused if anything moved since the read.
+        assert_eq!(p["metadata"]["resourceVersion"], "42");
+        let pools = p["spec"]["nodePools"].as_array().unwrap();
+        assert_eq!(pools.len(), 1);
+        assert_eq!(
+            pools[0]["annotations"][RESTART_ANNOTATION],
+            "2026-11-30T12:00:00Z"
+        );
+        // The pool is copied whole (nodePools is atomic): sizing, disk and
+        // roles go back exactly as read, or the merge patch would resize it.
+        let mut without = pools[0].clone();
+        without.as_object_mut().unwrap().remove("annotations");
+        assert_eq!(without, cr["spec"]["nodePools"][0]);
+        assert_eq!(
+            p["spec"]["dashboards"]["annotations"][RESTART_ANNOTATION],
+            "2026-11-30T12:00:00Z"
+        );
+        // Dashboards is merged, not replaced: only the annotation is sent.
+        assert_eq!(p["spec"]["dashboards"].as_object().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn a_second_restart_replaces_the_stamp_and_keeps_other_pool_annotations() {
+        let mut cr = cr_restart(Some("2026-11-01T00:00:00Z"));
+        cr["spec"]["nodePools"][0]["annotations"]["example.com/keep"] = "yes".into();
+        let p = restart_patch(&cr, "7", "2026-11-30T12:00:00Z").unwrap();
+        let ann = &p["spec"]["nodePools"][0]["annotations"];
+        assert_eq!(ann[RESTART_ANNOTATION], "2026-11-30T12:00:00Z");
+        assert_eq!(ann["example.com/keep"], "yes");
+    }
+
+    #[test]
+    fn a_restart_moments_after_another_waits() {
+        use k8s_openapi::chrono::{TimeZone, Utc};
+        let cr = cr_restart(Some("2026-11-30T12:00:00Z"));
+        let at = |s| Utc.with_ymd_and_hms(2026, 11, 30, 12, 0, s).unwrap();
+        // A double click: refused, with how long to wait.
+        assert_eq!(
+            restart_wait_secs(&cr, at(5)),
+            Some(RESTART_DEBOUNCE_SECS - 5)
+        );
+        // Past the window: allowed.
+        let later = Utc.with_ymd_and_hms(2026, 11, 30, 12, 2, 0).unwrap();
+        assert_eq!(restart_wait_secs(&cr, later), None);
+        // Never restarted, or a stamp someone mangled: never blocks.
+        assert_eq!(restart_wait_secs(&cr_restart(None), at(5)), None);
+        assert_eq!(
+            restart_wait_secs(&cr_restart(Some("yesterday")), at(5)),
+            None
+        );
+    }
+
+    #[test]
+    fn restart_refuses_a_cr_without_node_pools() {
+        assert!(restart_patch(&serde_json::json!({ "spec": {} }), "1", "t").is_err());
+        assert!(restart_patch(
+            &serde_json::json!({ "spec": { "nodePools": [] } }),
+            "1",
+            "t"
+        )
+        .is_err());
+    }
+
+    #[test]
+    fn a_save_carries_the_restart_stamp_so_it_does_not_restart_again() {
+        // What create_cluster would apply on a save, before carrying.
+        let fresh = || {
+            cluster_spec(
+                "c",
+                serde_json::json!({ "version": "2.19.1" }),
+                dashboards_spec("2.19.1", 1),
+                node_pool(3, "30Gi", "4Gi", "500m", "2", true),
+            )
+        };
+        let mut spec = fresh();
+        carry_restart_stamps(&mut spec, Some(&cr_restart(Some("2026-11-30T12:00:00Z"))));
+        assert_eq!(
+            spec["nodePools"][0]["annotations"][RESTART_ANNOTATION],
+            "2026-11-30T12:00:00Z"
+        );
+        assert_eq!(
+            spec["dashboards"]["annotations"][RESTART_ANNOTATION],
+            "2026-11-30T12:00:00Z"
+        );
+
+        // Never restarted, or a create: the manifest is exactly what it was.
+        let mut spec = fresh();
+        carry_restart_stamps(&mut spec, Some(&cr_restart(None)));
+        assert_eq!(spec, fresh());
+        let mut spec = fresh();
+        carry_restart_stamps(&mut spec, None);
+        assert_eq!(spec, fresh());
     }
 
     #[test]

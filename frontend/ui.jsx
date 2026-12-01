@@ -27,6 +27,7 @@ function Icon({ name, size = 16, className, style }) {
     chevL: <path d="M15 18l-6-6 6-6" />,
     chevD: <path d="M6 9l6 6 6-6" />,
     check: <path d="M20 6L9 17l-5-5" />,
+    restart: <><path d="M21 12a9 9 0 1 1-2.64-6.36L21 8" /><path d="M21 3v5h-5" /></>,
     x: <path d="M18 6L6 18M6 6l12 12" />,
     bell: <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 0 1-3.4 0" />,
     bellOff: <path d="M13.7 21a2 2 0 0 1-3.4 0M18.6 13A17.9 17.9 0 0 1 18 8M6.3 6.3A6 6 0 0 0 6 8c0 7-3 9-3 9h14M18 8a6 6 0 0 0-9.3-5M1 1l22 22" />,
