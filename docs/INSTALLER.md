@@ -99,7 +99,7 @@ If you already run the External Secrets Operator, you do not need
 `--pull-token` at all: `deploy/secrets/external-secrets.aws.example.yaml`
 contains a worked `ExternalSecret` that materialises `velox-pull` from a vault
 entry. Apply that instead, then apply the release's manifest
-(`kubectl apply -f https://github.com/tornis-tecnologia/veloxsearch-oss/releases/latest/download/install.yaml`),
+(`kubectl apply -f https://get.veloxsearch.ai/install.yml`),
 not `deploy/install.yaml` from a checkout, and attach the Secret to the
 ServiceAccount as in [Private-mirror install](#private-mirror-install).
 

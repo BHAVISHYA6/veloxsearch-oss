@@ -5,14 +5,14 @@ question that picks one is whether you already have Kubernetes:
 
 | You have… | Route | What you run |
 |---|---|---|
-| **Bare Linux servers or VMs** (no Kubernetes) | **A. From zero**: [§0](#0-no-kubernetes-cluster-yet) | `install-veloxsearch-full.sh`: it builds k3s, then installs Longhorn and VeloxSearch |
-| **A Kubernetes cluster** (any of §1) | **B. Existing Kubernetes**: below | one `kubectl apply` of the release manifest |
+| **Bare Linux servers or VMs** (no Kubernetes) | **A. From zero**: [§0](#0-no-kubernetes-cluster-yet) | `curl -fsSLO https://get.veloxsearch.ai/install.sh`, then `sudo bash install.sh install …`: it builds k3s, then installs Longhorn and VeloxSearch |
+| **A Kubernetes cluster** (any of §1) | **B. Existing Kubernetes**: below | `kubectl apply -f https://get.veloxsearch.ai/install.yml`: one apply of the release manifest |
 
 **B. Existing Kubernetes.** The image is published to a **public registry**, so
 the cluster pulls it anonymously and there is no client binary to install:
 
 ```bash
-kubectl apply -f https://github.com/tornis-tecnologia/veloxsearch-oss/releases/latest/download/install.yaml
+kubectl apply -f https://get.veloxsearch.ai/install.yml
 # open http://<node-ip>:30080 — the UI answers there on ANY cluster, ingress or
 # not; port-forward and Ingress remain as alternatives
 kubectl -n veloxsearch-system port-forward svc/veloxsearch 3000:80
@@ -51,7 +51,7 @@ already there.
 ## 0. No Kubernetes cluster yet?
 
 Route A. VeloxSearch installs *into* a Kubernetes cluster. On bare servers,
-one script, `install-veloxsearch-full.sh`, builds that cluster for you and then
+one script, `install.sh`, builds that cluster for you and then
 does route B on it (ADR-075):
 
 - **Three Linux servers (production, redundant):** a k3s HA cluster on
@@ -66,7 +66,7 @@ does route B on it (ADR-075):
 
 ### 0a. Three servers: the full installer
 
-`install-veloxsearch-full.sh` turns three bare Linux servers into a redundant
+`install.sh` turns three bare Linux servers into a redundant
 VeloxSearch. It needs amd64, systemd, and Debian/Ubuntu, RHEL/Rocky/Alma, Amazon
 Linux or SUSE. Each node needs at least 4 GiB RAM (8 GiB or more recommended), 2 vCPU,
 and 30 GiB of **free space** on `/var/lib`, not disk size: a 30 GiB disk leaves
@@ -100,22 +100,23 @@ who holds the SSH key: ssh then runs as that user, with its keys and agent.
 FILE` uses that key instead, and ssh then runs as root.
 
 ```bash
-base=https://github.com/tornis-tecnologia/veloxsearch-oss/releases/latest/download
-curl -fsSLO "$base/install-veloxsearch-full.sh" && curl -fsSLO "$base/SHA256SUMS"
+curl -fsSLO https://get.veloxsearch.ai/install.sh
+# optional: check it against the release's checksums
+curl -fsSLO https://github.com/tornis-tecnologia/veloxsearch-oss/releases/latest/download/SHA256SUMS
 sha256sum --ignore-missing -c SHA256SUMS
-sudo bash install-veloxsearch-full.sh install --peers 10.0.0.12,10.0.0.13      # add --ssh-user ubuntu if the peers' login differs
+sudo bash install.sh install --peers 10.0.0.12,10.0.0.13      # add --ssh-user ubuntu if the peers' login differs
 ```
 
 **Node by node, with no SSH between them:**
 
 ```bash
 # node 1
-sudo bash install-veloxsearch-full.sh init
+sudo bash install.sh init
 sudo cat /var/lib/rancher/k3s/server/token > token     # a secret: copy it to nodes 2 and 3
 # nodes 2 and 3
-sudo bash install-veloxsearch-full.sh join --server https://10.0.0.11:6443 --token-file token
+sudo bash install.sh join --server https://10.0.0.11:6443 --token-file token
 # node 1, once all three are Ready
-sudo bash install-veloxsearch-full.sh platform
+sudo bash install.sh platform
 ```
 
 Then open `http://<any-node>/` (or `http://velox.<node-ip>.sslip.io/`) and
@@ -147,17 +148,17 @@ no API server. Agents can also join a three-server cluster from §0a.
 
 ```bash
 # the server
-sudo bash install-veloxsearch-full.sh init
+sudo bash install.sh init
 sudo cat /var/lib/rancher/k3s/server/token > token     # a secret: copy it to each agent
 # each further machine (optional)
-sudo bash install-veloxsearch-full.sh join --agent --server https://10.0.0.11:6443 --token-stdin < token
+sudo bash install.sh join --agent --server https://10.0.0.11:6443 --token-stdin < token
 # the server, once every machine is Ready: N counts the server and the agents
-sudo bash install-veloxsearch-full.sh platform --expect-nodes N
+sudo bash install.sh platform --expect-nodes N
 ```
 
 `join` refuses to run without the token (`--token-file`, `--token-stdin` or
 `VELOX_K3S_TOKEN`); `--token-stdin` keeps it out of `ps`. With no agents,
-`sudo bash install-veloxsearch-full.sh install --expect-nodes 1` does the whole
+`sudo bash install.sh install --expect-nodes 1` does the whole
 thing in one step. VeloxSearch needs at least 8 GiB schedulable RAM across
 the cluster (R4), so a small server needs an agent before you create a
 deployment. With fewer than three nodes, the Postgres volume starts
@@ -217,7 +218,7 @@ no client binary. Apply the release manifest; it creates its own namespaces,
 ServiceAccount and RBAC, and the kubelet pulls the public image:
 
 ```bash
-kubectl apply -f https://github.com/tornis-tecnologia/veloxsearch-oss/releases/latest/download/install.yaml
+kubectl apply -f https://get.veloxsearch.ai/install.yml
 kubectl -n veloxsearch-system rollout status deployment/veloxsearch --timeout=300s
 ```
 
@@ -238,7 +239,7 @@ kubectl -n veloxsearch-system create secret docker-registry velox-pull \
   --docker-server=registry.example.com \
   --docker-username=<deploy-token-username> \
   --docker-password=<deploy-token>
-kubectl apply -f https://github.com/tornis-tecnologia/veloxsearch-oss/releases/latest/download/install.yaml
+kubectl apply -f https://get.veloxsearch.ai/install.yml
 kubectl -n veloxsearch-system patch serviceaccount veloxsearch \
   -p '{"imagePullSecrets":[{"name":"velox-pull"}]}'
 kubectl -n veloxsearch-system set image deploy/veloxsearch \
@@ -315,7 +316,7 @@ minikube ssh -- 'sudo apt-get update && sudo apt-get install -y open-iscsi && su
 # minikube image load veloxsearch.tar
 
 # The release artifact (§5b), never `deploy/install.yaml` from a checkout.
-kubectl apply -f https://github.com/tornis-tecnologia/veloxsearch-oss/releases/latest/download/install.yaml
+kubectl apply -f https://get.veloxsearch.ai/install.yml
 kubectl -n veloxsearch-system rollout status deployment/veloxsearch --timeout=120s
 
 kubectl -n veloxsearch-system port-forward svc/veloxsearch 3000:80
@@ -341,7 +342,7 @@ sudo apt-get install -y open-iscsi && sudo systemctl enable --now iscsid
 # Air-gapped only (§2c) — with registry egress the public image is pulled (§2a):
 # sudo k3s ctr -n k8s.io images import veloxsearch.tar
 
-kubectl apply -f https://github.com/tornis-tecnologia/veloxsearch-oss/releases/latest/download/install.yaml
+kubectl apply -f https://get.veloxsearch.ai/install.yml
 kubectl -n veloxsearch-system rollout status deployment/veloxsearch --timeout=120s
 
 kubectl -n veloxsearch-system port-forward svc/veloxsearch 3000:80
@@ -370,7 +371,7 @@ sudo apt-get install -y open-iscsi && sudo systemctl enable --now iscsid
 # Air-gapped only (§2c) — with registry egress the public image is pulled (§2a):
 # sudo k0s ctr -n k8s.io images import veloxsearch.tar
 
-kubectl apply -f https://github.com/tornis-tecnologia/veloxsearch-oss/releases/latest/download/install.yaml
+kubectl apply -f https://get.veloxsearch.ai/install.yml
 kubectl -n veloxsearch-system rollout status deployment/veloxsearch --timeout=120s
 
 # Bare k0s has no ingress controller ⇒ port-forward is the only access mode (R8):
@@ -399,7 +400,7 @@ last proved is in
 # installed at first create unless a `longhorn` StorageClass already exists.
 # Install open-iscsi, an NFS client and dmsetup on every node first.
 
-kubectl apply -f https://github.com/tornis-tecnologia/veloxsearch-oss/releases/latest/download/install.yaml
+kubectl apply -f https://get.veloxsearch.ai/install.yml
 kubectl -n veloxsearch-system rollout status deployment/veloxsearch --timeout=120s
 
 kubectl -n veloxsearch-system port-forward svc/veloxsearch 3000:80
@@ -507,9 +508,14 @@ Three places serve an install manifest. They are not equivalent:
 | Source | What it is |
 | --- | --- |
 | `releases/latest/download/install.yaml` | **Use this.** A release artifact with the image pinned to a **digest**. Immutable: the same URL applied twice gives the same bytes and the same image |
-| `releases/download/v0.16.0/install.yaml` | The same, pinned to one version instead of following the newest |
+| `releases/download/v0.16.1/install.yaml` | The same, pinned to one version instead of following the newest |
 | `deploy/install.yaml` on `main` | The source the release is built from. The image is a version **tag**, not a digest, and `main` moves. CI keeps the tag equal to `Cargo.toml`'s version, so it never names an older release than the tree (#54) — but it is still right for development, wrong for a cluster you care about |
-| `https://get.veloxsearch.ai/install.yml` | A convenience redirect to `releases/latest/download/install.yaml`. The daily `Mirror watch` workflow fails if it stops redirecting there or its bytes differ from the release asset (#37) |
+| `https://get.veloxsearch.ai/install.yml` | The short form this guide uses: a redirect to `releases/latest/download/install.yaml`, so the same digest-pinned bytes. The daily `Mirror watch` workflow fails if it stops redirecting there or its bytes differ from the release asset (#37) |
+
+The from-zero installer has the same arrangement: `https://get.veloxsearch.ai/install.sh`
+redirects to `releases/latest/download/install.sh` (the script in
+[§0](#0-no-kubernetes-cluster-yet), listed in that release's `SHA256SUMS`), and
+the same `Mirror watch` checks that redirect daily.
 
 Each release also ships `upgrade.yaml`: the same manifest without the one-time
 `veloxsearch-bootstrap` cluster-admin binding and without the `veloxsearch-env`
@@ -545,7 +551,7 @@ it. See [`integrations/signing.md`](integrations/signing.md).
 ## 6. Status / honesty note
 
 - **Default path:** the manifest references a **public image**, so
-  `kubectl apply -f https://github.com/tornis-tecnologia/veloxsearch-oss/releases/latest/download/install.yaml`
+  `kubectl apply -f https://get.veloxsearch.ai/install.yml`
   pulls it with **zero credentials** and no client binary, no namespace or pull
   secret to pre-create (§2a).
 - **Air-gapped:** the **side-load + `kubectl apply`** path (§2c, §3) still works

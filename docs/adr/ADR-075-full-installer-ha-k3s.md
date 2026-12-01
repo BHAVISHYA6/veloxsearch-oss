@@ -29,7 +29,7 @@ path leaves to each operator, and each one is easy to get wrong:
 
 ## Decision
 
-1. **One script, `deploy/install-veloxsearch-full.sh`, published as a
+1. **One script, `deploy/install.sh`, published as a
    release asset** next to `install.yaml`, covered by `SHA256SUMS`. It is
    versioned with the release whose manifest it installs.
 2. **Three k3s servers on embedded etcd.** The first runs `cluster-init`
@@ -95,3 +95,15 @@ path leaves to each operator, and each one is easy to get wrong:
 - A run under systemd on real machines is the only full test. CI
   shellchecks the script, and the preflight and prerequisite phases are
   exercised in distribution containers.
+
+## Amendment 1 (2026-12-01): the script is `install.sh`
+
+The script is `deploy/install.sh`, published as the release asset
+`install.sh`, so `https://get.veloxsearch.ai/install.sh` (a redirect to the latest release's
+asset, checked daily by `Mirror watch`) is the from-zero route, next to
+`https://get.veloxsearch.ai/install.yml` for an existing cluster. It replaces
+the `velox` CLI installer that held that name: the CLI is only for private
+mirror pulls (INSTALLER.md) and is downloaded directly as `velox-linux-amd64`
+with `SHA256SUMS`. The marker the script writes into the files it owns keeps
+its first name, so nodes installed before the rename are still recognised
+on a re-run.
