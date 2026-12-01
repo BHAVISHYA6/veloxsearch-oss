@@ -228,7 +228,7 @@ jobs:
       # host (ADR-069 amendment 1, ADR-075).
       - name: Host installers pass shellcheck
         working-directory: .
-        run: shellcheck -S style veloxagent/deploy/install.sh deploy/install-veloxsearch-full.sh
+        run: shellcheck -S style veloxagent/deploy/install.sh deploy/install.sh deploy/install-veloxsearch-full.sh
 
   frontend:
     name: Frontend build

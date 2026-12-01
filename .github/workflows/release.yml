@@ -198,8 +198,11 @@ jobs:
           # before VeloxSearch: the same file the app vendors, so the app
           # finds its own Longhorn and reports no drift.
           cp deploy/install-veloxsearch-full.sh deploy/bootstrap/longhorn.yaml .
+          # The velox CLI installer behind get.veloxsearch.ai/install.sh
+          # (a redirect to this asset, like install.yml).
+          cp deploy/install.sh .
           sha256sum install.yaml upgrade.yaml velox-linux-amd64 \
-            install-veloxsearch-full.sh longhorn.yaml > SHA256SUMS
+            install-veloxsearch-full.sh longhorn.yaml install.sh > SHA256SUMS
 
       - name: Extract the changelog section
         id: notes
@@ -275,4 +278,5 @@ jobs:
             velox-linux-amd64
             install-veloxsearch-full.sh
             longhorn.yaml
+            install.sh
             SHA256SUMS
