@@ -8,6 +8,8 @@ are called out explicitly.
 
 ## [Unreleased]
 
+## [0.16.1] - 2026-12-01
+
 ### Changed
 - **`install.sh` is now the full installer.** `install-veloxsearch-full.sh` is
   renamed `install.sh` (ADR-075 amendment 1) and replaces the `velox` CLI
