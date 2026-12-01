@@ -26,6 +26,7 @@ jobs:
           for pair in \
             "install.yml|install.yaml" \
             "install.yaml|install.yaml" \
+            "install.sh|install.sh" \
             "velox|velox-linux-amd64" \
             "velox.sha256|SHA256SUMS"; do
             path="${pair%%|*}"; asset="${pair##*|}"
