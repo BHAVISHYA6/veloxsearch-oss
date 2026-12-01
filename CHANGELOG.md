@@ -8,6 +8,16 @@ are called out explicitly.
 
 ## [Unreleased]
 
+### Changed
+- **`install.sh` is now the full installer.** `install-veloxsearch-full.sh` is
+  renamed `install.sh` (ADR-075 amendment 1) and replaces the `velox` CLI
+  installer that had that name, so the two install routes are two short URLs:
+  `curl -fsSLO https://get.veloxsearch.ai/install.sh` for bare servers and
+  `kubectl apply -f https://get.veloxsearch.ai/install.yml` for an existing
+  cluster. The release no longer ships `install-veloxsearch-full.sh`; the
+  `velox` CLI is downloaded directly (`velox-linux-amd64` + `SHA256SUMS`,
+  INSTALLER.md).
+
 ## [0.16.0] - 2026-12-01
 
 ### Added

@@ -194,15 +194,13 @@ jobs:
           set -euo pipefail
           cargo build --release --bin velox
           cp target/release/velox velox-linux-amd64
-          # The full installer (ADR-075) and the Longhorn bundle it applies
-          # before VeloxSearch: the same file the app vendors, so the app
-          # finds its own Longhorn and reports no drift.
-          cp deploy/install-veloxsearch-full.sh deploy/bootstrap/longhorn.yaml .
-          # The velox CLI installer behind get.veloxsearch.ai/install.sh
-          # (a redirect to this asset, like install.yml).
-          cp deploy/install.sh .
+          # The full installer (ADR-075), behind get.veloxsearch.ai/install.sh
+          # (a redirect to this asset, like install.yml), and the Longhorn
+          # bundle it applies before VeloxSearch: the same file the app
+          # vendors, so the app finds its own Longhorn and reports no drift.
+          cp deploy/install.sh deploy/bootstrap/longhorn.yaml .
           sha256sum install.yaml upgrade.yaml velox-linux-amd64 \
-            install-veloxsearch-full.sh longhorn.yaml install.sh > SHA256SUMS
+            install.sh longhorn.yaml > SHA256SUMS
 
       - name: Extract the changelog section
         id: notes
@@ -276,7 +274,6 @@ jobs:
             install.yaml
             upgrade.yaml
             velox-linux-amd64
-            install-veloxsearch-full.sh
-            longhorn.yaml
             install.sh
+            longhorn.yaml
             SHA256SUMS
