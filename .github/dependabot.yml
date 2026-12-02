@@ -1,10 +1,16 @@
 # Dependency updates. Grouped and monthly on purpose: this project pins a
 # process-wide rustls/aws-lc-rs provider and a vendored bootstrap set, so a
 # stream of individual bumps costs more review than it saves.
+#
+# target-branch is develop on every ecosystem: main is the default branch
+# (the repository front page) but stays release-only, and Dependabot's
+# implicit target is the default branch -- so it must be pinned back to the
+# integration branch explicitly.
 version: 2
 updates:
   - package-ecosystem: cargo
     directory: "/"
+    target-branch: develop
     schedule:
       interval: monthly
     open-pull-requests-limit: 5
@@ -16,6 +22,7 @@ updates:
 
   - package-ecosystem: npm
     directory: "/frontend"
+    target-branch: develop
     schedule:
       interval: monthly
     open-pull-requests-limit: 5
@@ -27,6 +34,7 @@ updates:
 
   - package-ecosystem: github-actions
     directory: "/"
+    target-branch: develop
     schedule:
       interval: monthly
     groups:
@@ -37,6 +45,7 @@ updates:
 
   - package-ecosystem: docker
     directory: "/deploy"
+    target-branch: develop
     schedule:
       interval: monthly
     commit-message:
