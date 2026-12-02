@@ -8,7 +8,9 @@ name: CodeQL
 
 on:
   push:
-    branches: [develop]
+    # main is the default branch (front page) since 2026-12-02: the SAST
+# history the Scorecard reads lives there, so analyze it too.
+    branches: [develop, main]
   pull_request:
   workflow_dispatch:
 
