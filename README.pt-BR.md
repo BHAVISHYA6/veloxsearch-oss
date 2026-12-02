@@ -4,7 +4,7 @@
 
 # VeloxSearch
 
-**Alternativa self-hosted ao Amazon OpenSearch Service — em qualquer cluster Kubernetes.**
+**Alternativa self-hosted ao Amazon OpenSearch Service e ao Elastic Cloud Enterprise — em qualquer cluster Kubernetes.**
 
 Transforma um cluster Kubernetes cru em uma plataforma OpenSearch gerenciada: crie,
 atualize, faça backup e colete logs pelo navegador.
@@ -93,7 +93,8 @@ de admin — o app assume dali. Os dois caminhos em detalhe:
   início. Um cluster fora do envelope recebe uma recusa clara, dizendo o que
   falhou — nunca uma instalação pela metade.
 - **Instala os próprios pré-requisitos e depois devolve a chave.** cert-manager,
-  o operator do OpenSearch e o Longhorn chegam sozinhos, e o app **revoga o
+  o operator do OpenSearch e — quando o cluster não tem armazenamento próprio —
+  o Longhorn chegam sozinhos, e o app **revoga o
   próprio binding de cluster-admin** quando termina.
 - **Logs chegando sem escrever pipeline.** Integrações de um clique para nginx,
   postgres, redis, mysql, traefik, mongo, rabbitmq, kafka e Kubernetes entregam
@@ -119,18 +120,26 @@ Instalação, configuração e suporte pagos estão disponíveis com a VettorDat
 ## Como se compara
 
 O VeloxSearch roda o operator do OpenSearch por baixo — não o substitui. Ele
-acrescenta o que você teria de construir em volta.
+acrescenta o que você teria de construir em volta, numa infraestrutura que você
+controla.
 
-| | VeloxSearch | Só o opensearch-k8s-operator | Amazon OpenSearch Service |
+| | VeloxSearch | Amazon OpenSearch Service | Elastic Cloud Enterprise |
 | --- | --- | --- | --- |
-| Onde roda | No seu Kubernetes (k3s, k0s, kubeadm, minikube) | No seu Kubernetes | Só na AWS |
-| Criar um cluster | Um assistente de quatro passos no navegador | Escrever e aplicar um CR `OpenSearchCluster` | Console ou API da AWS |
-| Pré-requisitos | Verificados e instalados para você (cert-manager, operator, Longhorn) | Por sua conta instalar e manter compatíveis | Gerenciados pela AWS |
-| Upgrades | Um nó por vez, esperando o verde, recusando downgrades inseguros | Editar a versão no CR e acompanhar | Gerenciados pela AWS |
-| Backups | Agendamento de snapshots em S3 pela interface | Configurar repositório e políticas você mesmo | Snapshots automáticos |
-| Coleta de logs | Integrações assinadas e agentes Fluent Bit; hosts fora do cluster pelo Velox Mesh | Por sua conta | Por sua conta, ou os pipelines de ingestão dela |
-| Onde ficam os dados, e quanto custa | Na sua infraestrutura; sem preço por GB ou por instância | Na sua infraestrutura | Numa região da AWS; por instância, armazenamento e tráfego |
-| Licença | AGPL-3.0 | Apache-2.0 | Serviço proprietário |
+| Motor | OpenSearch | OpenSearch | Elasticsearch / Elastic Stack |
+| Onde roda | No seu Kubernetes (k3s, k0s, kubeadm, minikube), em qualquer hardware ou nuvem | Só em regiões da AWS | Nos seus hosts ou VMs com Docker/Podman — não em Kubernetes |
+| Licença e preço | AGPL-3.0, gratuito; suporte pago opcional | Por hora de instância, armazenamento e tráfego, em dólar | Assinatura Enterprise; preço não publicado |
+| Menor instalação | 8 GiB de RAM livres num cluster, ou 3 servidores pelo `install.sh` | Gerenciado — nada para rodar | 3 hosts × 128 GB de RAM ("small") |
+| Criar um cluster | Assistente de quatro passos por propósito (Observabilidade, Segurança, Busca) | Assistente de domínio ou API | Templates de deployment |
+| Upgrades e restarts | Rolling, um nó por vez, a partir do verde, downgrades inseguros recusados | Blue/green; ações de restart | Upgrade em um clique; restart rolling |
+| Backups | Snapshots agendados em qualquer armazenamento compatível com S3 | Automáticos a cada hora + manuais no S3 | A cada 30 min; restauração pela interface |
+| Tiers de dados, autoscaling, zonas | Ainda não | UltraWarm/cold; Auto-Tune; Multi-AZ | Hot→frozen; autoscaling por armazenamento; 2–3 zonas |
+| Coleta de logs | Integrações assinadas, agentes no cluster e em hosts (Velox Mesh), OpenTelemetry opcional | OpenSearch Ingestion, Kinesis, Firehose | Elastic Agent, Fleet, 300+ integrações |
+| SSO no Dashboards/Kibana | LDAP/AD, OIDC, SAML, JWT por deployment | Cognito, SAML | SSO por deployment ou plataforma |
+| Onde ficam os dados | Na sua infraestrutura, no seu país | Na região da AWS escolhida | Na sua infraestrutura |
+
+Cada linha, com fontes e as lacunas que ainda temos (sem restauração pela
+interface, sem tiers de dados, sem autoscaling, sem posicionamento por zona,
+ainda sem SSO no console): **[docs/COMPARISON.pt-BR.md](docs/COMPARISON.pt-BR.md)**.
 
 ---
 
@@ -150,8 +159,8 @@ acrescenta o que você teria de construir em volta.
   cert-manager anterior ao 1.16, está fora do escopo da v1 e o instalador recusa
   em vez de brigar com ele
 - você está em **arm64**, Kubernetes **< 1.30**, OpenShift ou nós Windows
-- você precisa escolher sua própria StorageClass — os deployments são fixados no
-  Longhorn de propósito
+- você precisa escolher a StorageClass de cada deployment — não há seletor:
+  Longhorn quando presente, senão a StorageClass padrão do cluster
 - você precisa de instalação air-gapped sem preparo nenhum — o bootstrap baixa
   imagens do docker.io, quay.io e cr.fluentbit.io, então um cluster offline
   precisa carregá-las antes ([INSTALL §2c](docs/INSTALL.md#2c-side-load-offline--air-gapped--no-registry-at-all))
@@ -159,8 +168,10 @@ acrescenta o que você teria de construir em volta.
 **Requisitos, em uma frase:** Kubernetes **≥ 1.30**, **amd64**, **≥ 8 GiB** de
 RAM alocável e **2 vCPU** livres (12 GiB / 4 vCPU / 60 GB recomendados para um nó
 único confortável), saída para registries, cluster-admin **só na hora da
-instalação**, e nenhum operator de OpenSearch já rodando. O Longhorn é o único
-armazenamento suportado para deployments; se faltar algum pacote dele em um nó, a
+instalação**, e nenhum operator de OpenSearch já rodando. Os deployments usam o
+Longhorn quando presente, senão a StorageClass padrão do cluster (um padrão
+local ao nó funciona, com um aviso de durabilidade); sem padrão nenhum, o
+VeloxSearch instala o Longhorn, e se faltar algum pacote dele em um nó, a
 interface diz qual nó e qual comando rodar. O contrato completo — cada requisito,
 sua verificação e sua mensagem de recusa — está no
 [`docs/REQUIREMENTS.md`](docs/REQUIREMENTS.md).
@@ -210,6 +221,7 @@ detalhes internos, no [`docs/ARCHITECTURE.pt-BR.md`](docs/ARCHITECTURE.pt-BR.md)
 | [`docs/SECRETS.md`](docs/SECRETS.md) | Todo secret que o control plane lê ou cria, e como rotacionar |
 | [`docs/PREMISES.md`](docs/PREMISES.md) | Os comportamentos autogerenciados e as permissões que cada um exige |
 | [`docs/ROADMAP.md`](docs/ROADMAP.md) | O que está planejado, o que está em aberto, e o que deliberadamente não será feito |
+| [`docs/COMPARISON.pt-BR.md`](docs/COMPARISON.pt-BR.md) | O VeloxSearch frente ao Amazon OpenSearch Service e ao Elastic Cloud Enterprise, recurso por recurso, com fontes |
 | [`docs/adr/README.md`](docs/adr/README.md) | O que cada número de ADR citado no código decidiu |
 | [`docs/integrations/`](docs/integrations/) | Formato dos pacotes de integração: schema do manifesto, interpolação, assinatura |
 | [`CHANGELOG.md`](CHANGELOG.md) | O que mudou em cada release |
