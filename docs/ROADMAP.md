@@ -7,6 +7,25 @@ the repository it is about.
 Dates are absent on purpose. This is a small project; sequence is a commitment,
 schedule is not.
 
+## Shipped since 0.8
+
+What moved from this page into a release, newest first — the detail is in
+[CHANGELOG.md](../CHANGELOG.md):
+
+- **0.16.1** — `install.sh` is the full installer: three bare servers become a
+  k3s HA cluster with Longhorn and VeloxSearch (ADR-075); restart a deployment
+  from the console.
+- **0.15** — Velox Mesh and Velox Agent: collection from hosts outside the
+  cluster, per deployment, with policies and a fleet view (ADR-068 to ADR-074);
+  registry Spec 2.0 packages; collectors write with their own least-privilege
+  account.
+- **0.14** — every screen has a URL (ADR-067).
+- **0.13** — upgrade the OpenSearch operator from Settings, with an impact
+  report first; a new registry signing key.
+- **0.10 – 0.12** — default retention per purpose (ADR-062), the `upgrade.yaml`
+  asset and an N-1 → N upgrade lane in CI, GitOps-safe settings, a long run of
+  day-2 reliability fixes.
+
 ## Now
 
 **arm64 and multi-arch images.** R5 restricts the supported envelope to amd64
@@ -24,7 +43,8 @@ conformance fleet.
 ## Next
 
 **A Helm chart** alongside `deploy/install.yaml`, for people whose deployment
-pipeline is Helm-shaped. The one-file manifest stays the primary path: it is
+pipeline is Helm-shaped — and the way onto Artifact Hub, which indexes charts,
+not plain manifests. The one-file manifest stays the primary path: it is
 what makes the quickstart two commands.
 
 **Multi-tenancy to GA.** `VELOX_MULTITENANT_AUTH` and the Postgres-backed
@@ -85,6 +105,12 @@ but "who runs the fleet".
 **Restore.** Snapshots are scheduled and verified; restore is a UI and a set of
 failure modes that has not been designed (ADR-015 was explicitly "basics first").
 
+**Stopping a deployment.** Restart exists; stop and start do not, because the
+OpenSearch operator has no pause — scaling a node pool to zero sticks in the
+drain path, and scaling the StatefulSet directly is reverted. A real stop means
+"hibernation": remove the cluster, keep the volumes and the manifest, bring it
+back on start. It needs an ADR first.
+
 ## Not planned
 
 Stated so nobody spends effort on them:
@@ -95,9 +121,9 @@ Stated so nobody spends effort on them:
 - **Support for Kubernetes < 1.30.** The envelope is what is tested.
 - **Windows nodes, OpenShift.** Neither is on the conformance fleet, and adding
   a platform nobody runs is a promise that cannot be kept.
-- **A second UI framework or a router.** The SPA is deliberately plain React with
-  no router and no state library; screens are swapped by application state. This
-  is a small app and the constraint has held.
+- **A second UI framework, a router library or a state library.** The SPA is
+  deliberately plain React: a minimal History-API router of its own (ADR-067)
+  and no state library. This is a small app and the constraint has held.
 
 ## Contributing to any of this
 

@@ -4,17 +4,22 @@
 
 # VeloxSearch
 
-**Convierte un clúster Kubernetes vacío en una plataforma OpenSearch
-gestionada.**
+**Alternativa self-hosted a Amazon OpenSearch Service — en cualquier clúster Kubernetes.**
+
+Convierte un clúster Kubernetes vacío en una plataforma OpenSearch gestionada: crea,
+actualiza, respalda y recolecta logs desde el navegador.
 
 [![CI](https://github.com/tornis-tecnologia/veloxsearch-oss/actions/workflows/ci.yml/badge.svg)](https://github.com/tornis-tecnologia/veloxsearch-oss/actions/workflows/ci.yml)
-[![Licencia: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](LICENSE)
-[![Descargas en Docker](https://img.shields.io/docker/pulls/tornistecnologia/veloxsearch-oss?logo=docker&label=pulls)](https://hub.docker.com/r/tornistecnologia/veloxsearch-oss)
-[![rust 1.88+](https://img.shields.io/badge/rust-1.88%2B-dea584?logo=rust)](Cargo.toml)
-[![kubernetes ≥ 1.30](https://img.shields.io/badge/kubernetes%20%E2%89%A5%201.30-326ce5?logo=kubernetes&logoColor=white)](docs/REQUIREMENTS.md)
-[![DCO](https://img.shields.io/badge/DCO-required-8e44ad)](CONTRIBUTING.md)
+[![Release](https://img.shields.io/github/v/release/tornis-tecnologia/veloxsearch-oss?sort=semver)](https://github.com/tornis-tecnologia/veloxsearch-oss/releases/latest)
+[![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](LICENSE)
+[![Docker pulls](https://img.shields.io/docker/pulls/tornistecnologia/veloxsearch-oss?logo=docker&label=pulls)](https://hub.docker.com/r/tornistecnologia/veloxsearch-oss)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/tornis-tecnologia/veloxsearch-oss/badge)](https://scorecard.dev/viewer/?uri=github.com/tornis-tecnologia/veloxsearch-oss)
+
+[Sitio](https://get.veloxsearch.ai/es) · [Guía de usuario](https://get.veloxsearch.ai/docs/es) · [Instalación](#instalación) · [Cómo se compara](#cómo-se-compara) · [Discussions](https://github.com/tornis-tecnologia/veloxsearch-oss/discussions) · [Roadmap](docs/ROADMAP.md)
 
 *Read in English: [README.md](README.md) · Leia em português: [README.pt-BR.md](README.pt-BR.md)*
+
+<img src=".github/assets/demo.gif" width="860" alt="Un recorrido por la consola: el asistente de creación (básico, tamaño, revisión), un despliegue creándose nodo a nodo, el catálogo de Datos e integraciones y la flota de Velox Mesh" />
 
 </div>
 
@@ -60,20 +65,20 @@ detalle: [`docs/INSTALL.md`](docs/INSTALL.md), o la
 
 <table>
   <tr>
-    <td width="50%"><a href=".github/assets/screens/conformity.png"><img src=".github/assets/screens/conformity.png" alt="Pantalla de conformidad: los requisitos R1 a R8 superados en un clúster k3s de tres nodos, con cert-manager y el operador de OpenSearch en cola para el bootstrap" /></a></td>
-    <td width="50%"><a href=".github/assets/screens/deployment-overview.png"><img src=".github/assets/screens/deployment-overview.png" alt="Visión general de un despliegue verde llamado prod-logs: OpenSearch 3.8.0, tres de tres nodos listos, y las direcciones de Dashboards y de la API" /></a></td>
+    <td width="50%"><a href=".github/assets/screens/create-purpose.png"><img src=".github/assets/screens/create-purpose.png" alt="Nuevo despliegue, paso 1: nombre, versión de OpenSearch y propósito — Observabilidad, Seguridad o Búsqueda — con lo que cada uno retiene, recolecta y configura, y un resumen de lo que le queda al clúster" /></a></td>
+    <td width="50%"><a href=".github/assets/screens/create-review.png"><img src=".github/assets/screens/create-review.png" alt="Nuevo despliegue, revisión: nombre, propósito, retención, versión, tamaño (pequeño, tres nodos, 2 GiB) y fuentes de datos, con el botón Crear despliegue" /></a></td>
   </tr>
   <tr>
-    <td align="center"><sub>El clúster se comprueba antes de instalar nada</sub></td>
-    <td align="center"><sub>Un despliegue verde y sus direcciones</sub></td>
-  </tr>
-  <tr>
-    <td width="50%"><a href=".github/assets/screens/create-purpose.png"><img src=".github/assets/screens/create-purpose.png" alt="Asistente de creación, paso 1 de 4: el nombre del despliegue y la elección de su propósito — Observability, Security o Search — con lo que cada uno conserva, recolecta y configura" /></a></td>
-    <td width="50%"><a href=".github/assets/screens/create-review.png"><img src=".github/assets/screens/create-review.png" alt="Asistente de creación, paso de revisión: nombre, propósito, tamaño (medium, tres nodos, 10 GiB) y copia de seguridad, con el botón Create cluster" /></a></td>
-  </tr>
-  <tr>
-    <td align="center"><sub>Crear, paso 1: el propósito fija la retención y los valores por defecto</sub></td>
+    <td align="center"><sub>Crear, paso 1: el propósito fija retención y valores por defecto</sub></td>
     <td align="center"><sub>Crear, paso 4: revisión antes de aprovisionar nada</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><a href=".github/assets/screens/data-integrations.png"><img src=".github/assets/screens/data-integrations.png" alt="Pestaña Datos e integraciones de un despliegue: la pila OpenTelemetry opcional y el catálogo del registry con integraciones firmadas — sistema, Docker, logs personalizados, collectd y más" /></a></td>
+    <td width="50%"><a href=".github/assets/screens/velox-mesh.png"><img src=".github/assets/screens/velox-mesh.png" alt="Pestaña Velox Mesh de un despliegue: la flota de agentes en hosts fuera del clúster, con estado, política, CPU, memoria, último reporte y versión" /></a></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>Datos e integraciones: paquetes firmados, OpenTelemetry opcional</sub></td>
+    <td align="center"><sub>Velox Mesh: agentes en hosts fuera del clúster, como una flota</sub></td>
   </tr>
 </table>
 
@@ -109,6 +114,25 @@ detalle: [`docs/INSTALL.md`](docs/INSTALL.md), o la
 trabajando, qué viene después y qué deliberadamente no está previsto.
 
 **¿Quieres verlo en tu propio clúster?** [Solicita una demo](https://get.veloxsearch.ai/es#demo).
+La instalación, configuración y soporte de pago están disponibles con VettorData, la mantenedora.
+
+---
+
+## Cómo se compara
+
+VeloxSearch ejecuta el operator de OpenSearch por debajo — no lo reemplaza.
+Añade lo que tendrías que construir a su alrededor.
+
+| | VeloxSearch | Solo opensearch-k8s-operator | Amazon OpenSearch Service |
+| --- | --- | --- | --- |
+| Dónde corre | En tu Kubernetes (k3s, k0s, kubeadm, minikube) | En tu Kubernetes | Solo en AWS |
+| Crear un clúster | Un asistente de cuatro pasos en el navegador | Escribir y aplicar un CR `OpenSearchCluster` | Consola o API de AWS |
+| Prerrequisitos | Verificados e instalados para ti (cert-manager, operator, Longhorn) | Te toca instalarlos y mantenerlos compatibles | Gestionados por AWS |
+| Actualizaciones | Un nodo a la vez, esperando el verde, rechazando downgrades inseguros | Editar la versión en el CR y vigilar | Gestionadas por AWS |
+| Backups | Programación de snapshots en S3 desde la interfaz | Configurar repositorio y políticas tú mismo | Snapshots automáticos |
+| Recolección de logs | Integraciones firmadas y agentes Fluent Bit; hosts fuera del clúster con Velox Mesh | Por tu cuenta | Por tu cuenta, o sus pipelines de ingesta |
+| Dónde viven los datos, y cuánto cuesta | Tu infraestructura; sin precio por GB ni por instancia | Tu infraestructura | Una región de AWS; por instancia, almacenamiento y tráfico |
+| Licencia | AGPL-3.0 | Apache-2.0 | Servicio propietario |
 
 ---
 
@@ -130,8 +154,9 @@ trabajando, qué viene después y qué deliberadamente no está previsto.
 - estás en **arm64**, Kubernetes **< 1.30**, OpenShift o nodos Windows
 - necesitas elegir tu propia StorageClass — los despliegues están fijados a
   Longhorn a propósito
-- necesitas instalaciones air-gapped — el bootstrap descarga imágenes de
-  docker.io, quay.io y cr.fluentbit.io
+- necesitas una instalación air-gapped sin preparación — el bootstrap descarga
+  imágenes de docker.io, quay.io y cr.fluentbit.io, así que un clúster sin
+  conexión debe cargarlas antes ([INSTALL §2c](docs/INSTALL.md#2c-side-load-offline--air-gapped--no-registry-at-all))
 
 **Requisitos, en una frase:** Kubernetes **≥ 1.30**, **amd64**, **≥ 8 GiB** de
 RAM asignable y **2 vCPU** libres (12 GiB / 4 vCPU / 60 GB recomendados para un
@@ -206,6 +231,13 @@ ampliamente compatible: el perímetro de requisitos se mantiene pequeño para qu
 todo lo que hay dentro funcione, en vez de degradarse de formas interesantes
 fuera de él.
 
+Publica a menudo: 21 releases de la v0.8.0 (2026-08-24) a la v0.16.1
+(2026-12-01). Cada release incluye un `install.yaml` fijado por digest, el
+`SHA256SUMS` y una imagen firmada con cosign, y la CI ejecuta un lane de
+actualización N-1 → N además del lane de smoke en minikube. Velox Mesh — la
+recolección desde hosts fuera del clúster — llegó en la 0.15 y es la parte más
+nueva y menos ejercitada.
+
 La última ejecución registrada de la flota de conformidad fue contra la v0.8.0,
 el 2026-08-25 (evidencia fila a fila en [`docs/REQUIREMENTS.md`](docs/REQUIREMENTS.md)):
 instalación → conformidad → rechazo verificados en vivo en k3s, k0s y un clúster
@@ -220,6 +252,19 @@ para funcionar, pero viene desactivada por defecto, y la pila de observabilidad
 OpenTelemetry está publicada pero ha tenido poca ejercitación en el mundo real.
 
 ---
+
+## Comunidad y soporte
+
+- **Preguntas e ideas:** [GitHub Discussions](https://github.com/tornis-tecnologia/veloxsearch-oss/discussions) (puedes escribir en español)
+- **Bugs e informes de instalación:** [abre una issue](https://github.com/tornis-tecnologia/veloxsearch-oss/issues/new/choose)
+- **Seguridad:** un advisory privado, nunca una issue pública — [SECURITY.md](SECURITY.md)
+- **Releases:** *Watch → Custom → Releases*, o la categoría Announcements de Discussions
+- **Instalación, configuración y soporte de pago:** [VettorData](https://get.veloxsearch.ai/es#demo),
+  la mantenedora. El software es el mismo código AGPL en cualquier caso.
+
+Tiempos de respuesta y cómo escribir un buen informe: [SUPPORT.md](SUPPORT.md).
+Quién lo mantiene: [MAINTAINERS.md](MAINTAINERS.md). ¿Lo usas? Añade tu
+organización a [ADOPTERS.md](ADOPTERS.md).
 
 ## Cómo contribuir
 

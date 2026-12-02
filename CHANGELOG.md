@@ -8,6 +8,27 @@ are called out explicitly.
 
 ## [Unreleased]
 
+### Added
+- **OpenSSF Scorecard.** A weekly `Scorecard` workflow publishes the
+  supply-chain checks (signed releases, token permissions, branch protection,
+  pinned dependencies) to the public API, with a badge in the README and the
+  SARIF in code scanning.
+- **`SUPPORT.md`, `MAINTAINERS.md` and `ADOPTERS.md`.** Where to ask what, the
+  response-time goal (first answer within three business days), who maintains
+  the project, and a table adopters can add themselves to.
+
+### Changed
+- **The READMEs (en, pt-BR, es) lead with what VeloxSearch replaces.** A
+  one-line position ("self-hosted alternative to Amazon OpenSearch Service, on
+  any Kubernetes cluster"), a link bar, a demo GIF of the current console
+  (445 KB, was 4.2 MB of the pre-0.14 UI), current screenshots, a "How it
+  compares" table against the bare operator and Amazon OpenSearch Service, a
+  "Community & support" section with paid support by VettorData, and a
+  Maturity section that covers 0.16. The air-gapped line no longer
+  contradicts INSTALL §2c.
+- **ROADMAP** lists what shipped since 0.8, records stopping a deployment
+  (hibernation) as an open question, and no longer says the SPA has no router.
+
 ## [0.16.1] - 2026-12-01
 
 ### Changed
