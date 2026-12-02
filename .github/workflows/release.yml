@@ -167,7 +167,9 @@ jobs:
     if: needs.gate.outputs.release == 'true'
     runs-on: ubuntu-latest
     permissions:
-      contents: write   # tags and releases only; this job touches no branch
+      contents: write       # tags and releases only; this job touches no branch
+      id-token: write       # keyless cosign for the assets, like the publish job
+      attestations: write   # the provenance attestations pushed for them
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
@@ -202,6 +204,57 @@ jobs:
           sha256sum install.yaml upgrade.yaml velox-linux-amd64 \
             install.sh longhorn.yaml > SHA256SUMS
 
+      # The SBOM of what actually ships: generated from the digest the publish
+      # job pushed, so it describes exactly what install.yaml pins — not a
+      # local rebuild that could drift (#232). Attached as a release asset
+      # (and attested below); the workflow-artifact upload paths are off.
+      - name: Generate the release image SBOM
+        uses: anchore/sbom-action@e22c389904149dbc22b58101806040fa8d37a610 # v0
+        with:
+          image: docker.io/tornistecnologia/veloxsearch-oss@${{ needs.publish.outputs.digest }}
+          format: spdx-json
+          output-file: velox-spdx.json
+          upload-artifact: false
+          upload-release-assets: false
+
+      - uses: sigstore/cosign-installer@398d4b0eeef1380460a10c8013a76f728fb906ac # v3
+
+      # Keyless blob signatures, one Sigstore bundle per asset. The suffix is
+      # the point: OpenSSF Scorecard's Signed-Releases check recognizes
+      # .sigstore.json (its probe matches .asc/.minisig/.sig/.sign/.sigstore/
+      # .sigstore.json — SHA256SUMS alone scored 0). The five real artifacts
+      # are signed; SHA256SUMS itself is not (a checksum file adds nothing a
+      # signature has not already proved), and the SBOM is covered by the
+      # attestation below. Verify commands: SECURITY.md, "Verifying release
+      # assets" (#232).
+      - name: Sign the release assets
+        run: |
+          set -euo pipefail
+          for f in install.yaml upgrade.yaml velox-linux-amd64 install.sh longhorn.yaml; do
+            cosign sign-blob --yes --bundle "$f.sigstore.json" "$f" >/dev/null
+          done
+
+      # SLSA build provenance: one attestation with every asset (and the SBOM)
+      # as subjects. It lands in the repository's attestations API — what
+      # `gh attestation verify` reads — and the bundle is attached to the
+      # release as .intoto.jsonl, the asset shape Scorecard's provenance
+      # probe matches, worth the full per-release score on its own (#232).
+      - name: Attest build provenance for the release assets
+        id: provenance
+        uses: actions/attest-build-provenance@977bb373ede98d70efdf65b84cb5f73e068dcc2a # v3
+        with:
+          subject-path: |
+            install.yaml
+            upgrade.yaml
+            velox-linux-amd64
+            install.sh
+            longhorn.yaml
+            velox-spdx.json
+      # The action writes its bundle to a temp path; give it the release-local
+      # name the files: list below (and the Scorecard probe) expects.
+      - name: Name the provenance bundle for the release
+        run: cp "${{ steps.provenance.outputs.bundle-path }}" provenance.intoto.jsonl
+
       - name: Extract the changelog section
         id: notes
         run: |
@@ -214,6 +267,11 @@ jobs:
             f {print}
           ' CHANGELOG.md > NOTES.md
           [ -s NOTES.md ] || echo "See CHANGELOG.md." > NOTES.md
+          # Every release's notes end with how to verify what it just shipped
+          # — the bundles and attestations this job attaches (#232). There is
+          # no release-notes template in .github/, so the pointer is stamped
+          # here, on the extracted section.
+          printf '\n---\n\n**Verify what you downloaded:** [SECURITY.md — Verifying release assets](https://github.com/tornis-tecnologia/veloxsearch-oss/blob/develop/SECURITY.md#verifying-release-assets)\n' >> NOTES.md
 
       # The first line of the notes answers "is `kubectl set image` enough?":
       # deploy/manifest-changes.sh compares the previous release's install.yaml
@@ -272,8 +330,15 @@ jobs:
           body_path: NOTES.md
           files: |
             install.yaml
+            install.yaml.sigstore.json
             upgrade.yaml
+            upgrade.yaml.sigstore.json
             velox-linux-amd64
+            velox-linux-amd64.sigstore.json
             install.sh
+            install.sh.sigstore.json
             longhorn.yaml
+            longhorn.yaml.sigstore.json
+            velox-spdx.json
+            provenance.intoto.jsonl
             SHA256SUMS
