@@ -50,30 +50,15 @@ jobs:
             config: |
               paths:
                 - frontend
-          # The Rust extractor traces the compiler, so the code has to be
-          # genuinely built between init and analyze (build-mode: manual).
+          # CodeQL 2.27.6 accepts only build-mode: none for Rust ("Rust does
+          # not support the manual build mode"): extraction is static, the
+          # compiler is never consulted, and no build runs between init and
+          # analyze. Shallower than a traced build — revisit if CodeQL grows
+          # a manual/autobuild mode for Rust.
           - language: rust
-            build-mode: manual
+            build-mode: none
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-
-      # Toolchain and cache mirror ci.yml's rust lanes so the traced build
-      # compiles the same tree regular CI does. The registry checkout and
-      # the Postgres service are deliberately absent — they are test-time
-      # needs (#108), and analysis never runs tests. RUSTFLAGS="-D warnings"
-      # is equally absent: this is an analysis lane, not a lint gate.
-      - name: Install Rust toolchain
-        if: matrix.language == 'rust'
-        uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
-      - name: Cache cargo build
-        if: matrix.language == 'rust'
-        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
-        with:
-          # Both shipped workspaces: the root one and veloxagent (ADR-068) —
-          # the default caches only the repository root.
-          workspaces: |
-            .
-            veloxagent
 
       - name: Initialize CodeQL
         uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
@@ -81,18 +66,6 @@ jobs:
           languages: ${{ matrix.language }}
           build-mode: ${{ matrix.build-mode }}
           config: ${{ matrix.config }}
-
-      # Two builds because there are two workspaces: the root one excludes
-      # veloxagent (ADR-068), so a single root build would leave the agent —
-      # the binary that runs as root on customer hosts — untraced.
-      # --all-targets matches what ci.yml's clippy lanes prove compiles.
-      - name: Build the root workspace
-        if: matrix.language == 'rust'
-        run: cargo build --all-targets
-      - name: Build the veloxagent workspace
-        if: matrix.language == 'rust'
-        working-directory: veloxagent
-        run: cargo build --workspace --all-targets
 
       - name: Perform CodeQL Analysis
         uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
