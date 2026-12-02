@@ -1,0 +1,48 @@
+name: Scorecard
+
+# OpenSSF Scorecard: the supply-chain checks an infra adopter's tooling reads
+# (branch protection, signed releases, token permissions, pinned dependencies,
+# security policy, …). publish_results feeds the public API behind the README
+# badge (api.scorecard.dev) and deps.dev; the SARIF lands in code scanning so a
+# regression shows up next to the code. It runs on the default branch only —
+# the action refuses other branches when publishing.
+
+on:
+  branch_protection_rule:
+  schedule:
+    - cron: "41 5 * * 1" # weekly, Monday 05:41 UTC — off the whole hour
+  push:
+    branches: [develop]
+  workflow_dispatch:
+
+permissions: read-all
+
+jobs:
+  analysis:
+    name: Scorecard analysis
+    runs-on: ubuntu-latest
+    permissions:
+      security-events: write # upload the SARIF to code scanning
+      id-token: write # publish_results signs the result with OIDC
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: ossf/scorecard-action@v2.6.0
+        with:
+          results_file: results.sarif
+          results_format: sarif
+          publish_results: true
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: scorecard-sarif
+          path: results.sarif
+          retention-days: 5
+
+      - uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: results.sarif
