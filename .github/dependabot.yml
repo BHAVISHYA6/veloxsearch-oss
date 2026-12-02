@@ -44,6 +44,7 @@ updates:
 
   - package-ecosystem: docker
     directory: "/deploy/mesh"
+    target-branch: develop
     schedule:
       interval: monthly
     commit-message:
@@ -51,6 +52,7 @@ updates:
 
   - package-ecosystem: docker
     directory: "/veloxagent/deploy/docker"
+    target-branch: develop
     schedule:
       interval: monthly
     commit-message:
