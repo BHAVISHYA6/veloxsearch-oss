@@ -182,13 +182,15 @@ jobs:
 
       # install.sh verifies these: SHA256SUMS always, the bundle when cosign
       # is on the host (certificate identity = this workflow on this repo).
+      # .sigstore.json is the suffix OpenSSF Scorecard's Signed-Releases
+      # check recognizes; .bundle never was on its list (#232).
       - name: Checksums and blob signatures
         run: |
           set -euo pipefail
           cp veloxagent/deploy/install.sh dist/install.sh
           cd dist
           for f in *.tar.gz install.sh; do
-            cosign sign-blob --yes --bundle "$f.bundle" "$f" >/dev/null
+            cosign sign-blob --yes --bundle "$f.sigstore.json" "$f" >/dev/null
           done
           sha256sum *.tar.gz install.sh > SHA256SUMS
 
