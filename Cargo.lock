@@ -2800,6 +2800,7 @@ dependencies = [
  "kube",
  "ldap3",
  "lettre",
+ "regex",
  "reqwest",
  "rustls",
  "rustls-native-certs",
