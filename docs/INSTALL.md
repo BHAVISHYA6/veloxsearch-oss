@@ -1,5 +1,7 @@
 # Installing VeloxSearch — minikube · k0s · k3s · vanilla k8s
 
+*[Leia em português](INSTALL.pt-BR.md)*
+
 This is the **canonical install guide.** There are two routes, and the only
 question that picks one is whether you already have Kubernetes:
 
